@@ -1025,6 +1025,7 @@
                                 <th class="px-4 py-3 font-medium">Pago</th>
                                 <th class="px-4 py-3 font-medium">Referencia</th>
                                 <th class="px-4 py-3 font-medium text-right">Ingreso</th>
+                                <th class="px-4 py-3 font-medium text-right"></th>
                             </tr>
                         </thead>
                         <tbody class="text-sm divide-y divide-gray-100">
@@ -1041,6 +1042,7 @@
                                     </td>
                                     <td class="px-4 py-3 text-xs text-gray-500" x-text="sale.cardReference || '-'"></td>
                                     <td class="px-4 py-3 text-right font-bold text-green-700">$<span x-text="formatMoney(sale.revenue)"></span></td>
+                                    <td class="px-4 py-3 text-right"><button type="button" @click="eliminarVenta(sale)" class="text-xs text-red-500 font-semibold hover:underline">Eliminar</button></td>
                                 </tr>
                             </template>
                         </tbody>
@@ -3235,6 +3237,37 @@ document.getElementById('bcop').onclick = function(){
                     this.printReceipt(saleData, prod);
                 }
                 this.toast('Venta registrada');
+                this.updateDashboardCharts();
+            },
+
+            async eliminarVenta(sale) {
+                if (!sale) return;
+                if (!confirm(`¿Eliminar esta venta del historial?\n${sale.productName} x${sale.qty} - $${this.formatMoney(sale.revenue)}`)) return;
+                const devolver = confirm('¿Devolver las piezas al inventario?\n\nAceptar = sí, se regresan al inventario (úsalo para ventas de prueba).\nCancelar = no, solo se borra el registro.');
+                if (devolver) {
+                    const prod = this.getProductById(sale.productId);
+                    const qty = Number(sale.qty || 0);
+                    if (prod && qty > 0) {
+                        if (prod.stockPz != null) {
+                            await this.movStock(prod, qty);
+                            this.sincronizarCatalogo();
+                        } else {
+                            for (const ing of prod.ingredients || []) {
+                                const inv = this.inventory.find(i => i.id === ing.insumoId);
+                                if (!inv) continue;
+                                inv.qty += ing.qty * qty;
+                                await this.fsSave('vj_insumos', inv.id, { qty: inv.qty });
+                            }
+                        }
+                    }
+                }
+                if (this.db && sale.id && !String(sale.id).startsWith('sale_')) {
+                    try { await this.db.collection('vj_ventas').doc(sale.id).delete(); } catch (e) { console.error(e); }
+                }
+                this.sales = this.sales.filter(x => x.id !== sale.id);
+                this.saveToLocalStorage();
+                this.logAudit('venta', `Venta eliminada: ${sale.productName} x${sale.qty} - $${this.formatMoney(sale.revenue)}${devolver ? ' (inventario devuelto)' : ''}`);
+                this.toast('Venta eliminada');
                 this.updateDashboardCharts();
             },
 
