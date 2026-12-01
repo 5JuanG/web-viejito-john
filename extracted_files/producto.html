@@ -147,7 +147,7 @@
                         : `<div class="flex items-center gap-3 mb-5">
                             <div class="inline-flex items-center border border-outline-variant rounded-lg bg-white">
                                 <button type="button" data-qty="-1" class="w-10 h-11 text-xl font-bold text-primary" aria-label="Menos">−</button>
-                                <input id="qty" type="number" min="1" max="99" value="${cantidad}" class="w-14 h-11 text-center border-0 font-bold focus:ring-0">
+                                <input id="qty" type="number" min="1" max="9999" value="${cantidad}" class="w-20 h-11 text-center border-0 font-bold focus:ring-0">
                                 <button type="button" data-qty="1" class="w-10 h-11 text-xl font-bold text-primary" aria-label="Más">+</button>
                             </div>
                             <button type="button" id="btn-agregar" class="flex-1 bg-primary text-white font-bold py-3 rounded-lg hover:opacity-90 flex items-center justify-center gap-2"><span class="material-symbols-outlined text-base">add_shopping_cart</span> Añadir al carrito</button>
@@ -196,9 +196,9 @@
             const im = e.target.closest('[data-img]');
             if (im) { imgIdx = Number(im.dataset.img); pintar(); return; }
             const q = e.target.closest('[data-qty]');
-            if (q) { cantidad = Math.max(1, Math.min(99, cantidad + Number(q.dataset.qty))); document.getElementById('qty').value = cantidad; return; }
+            if (q) { cantidad = Math.max(1, Math.min(9999, cantidad + Number(q.dataset.qty))); document.getElementById('qty').value = cantidad; return; }
             if (e.target.closest('#btn-agregar')) {
-                const n = Math.max(1, Math.min(99, Math.floor(Number(document.getElementById('qty').value) || 1)));
+                const n = Math.max(1, Math.min(9999, Math.floor(Number(document.getElementById('qty').value) || 1)));
                 VJCarrito.agregar(actual.id, n);
                 VJCarrito.abrir();
                 return;
@@ -208,7 +208,7 @@
                 (navigator.clipboard ? navigator.clipboard.writeText(location.href) : Promise.reject()).then(() => { b.textContent = '¡Enlace copiado!'; }).catch(() => { prompt('Copia este enlace:', location.href); });
             }
         });
-        root.addEventListener('input', e => { if (e.target.id === 'qty') cantidad = Math.max(1, Math.min(99, Math.floor(Number(e.target.value) || 1))); });
+        root.addEventListener('input', e => { if (e.target.id === 'qty') cantidad = Math.max(1, Math.min(9999, Math.floor(Number(e.target.value) || 1))); });
 
         pintar();
     });

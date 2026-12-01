@@ -11,7 +11,7 @@
 // ============================================================
 (function () {
     const KEY = 'vj_carrito_v1';
-    const MAX_POR_LINEA = 99;
+    const MAX_POR_LINEA = 9999;
     let memoria = [];
 
     const num = v => (v === undefined || v === null || v === '' || isNaN(Number(v))) ? undefined : Number(v);
@@ -116,7 +116,8 @@
     .vjc-l .u{font-size:12px;color:#6b7280;margin-top:2px}
     .vjc-q{display:inline-flex;align-items:center;border:1px solid #d1d5db;border-radius:999px;margin-top:6px}
     .vjc-q button{background:none;border:0;width:30px;height:30px;font-size:18px;cursor:pointer;color:#154212;font-weight:700}
-    .vjc-q span{min-width:24px;text-align:center;font-weight:700;font-size:14px}
+    .vjc-q input{width:4ch;min-width:4ch;max-width:9ch;text-align:center;font-weight:700;font-size:14px;border:0;background:transparent;padding:0;margin:0;color:#111827;-moz-appearance:textfield;appearance:textfield;outline:none}
+    .vjc-q input:focus{background:#f0fdf4;border-radius:6px}
     .vjc-s{margin-left:auto;text-align:right;font-weight:800;font-size:14px;white-space:nowrap}
     .vjc-del{background:none;border:0;color:#9ca3af;font-size:12px;cursor:pointer;margin-top:6px;padding:0;text-decoration:underline}
     .vjc-aviso{background:#ecfdf5;color:#065f46;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:10px}
@@ -159,6 +160,19 @@
             if (m.dataset.mas) setCantidad(id, l.cantidad + 1);
             else if (m.dataset.menos) setCantidad(id, l.cantidad - 1);
             else quitar(id);
+        });
+        cuerpo.addEventListener('focusin', e => { if (e.target.matches('[data-cant]')) e.target.select(); });
+        cuerpo.addEventListener('input', e => {
+            if (!e.target.matches('[data-cant]')) return;
+            e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+            e.target.style.width = Math.max(4, e.target.value.length + 1) + 'ch';
+        });
+        cuerpo.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-cant]')) e.target.blur(); });
+        cuerpo.addEventListener('change', e => {
+            if (!e.target.matches('[data-cant]')) return;
+            const n = Math.floor(Number(e.target.value));
+            setCantidad(e.target.dataset.cant, n >= 1 ? n : 1);
+            pintar();
         });
         pie.addEventListener('input', e => {
             if (e.target.id !== 'vjc-cp' || !window.VJEnvio) return;
@@ -212,7 +226,7 @@
                 <div>
                     <div class="n">${esc(l.nombre)}</div>
                     <div class="u">${dinero(l.precioUnitario)} c/u${l.precioUnitario < l.lista ? ` <s>${dinero(l.lista)}</s>` : ''}</div>
-                    <div class="vjc-q"><button type="button" data-menos="${esc(l.id)}" aria-label="Quitar una">−</button><span>${l.cantidad}</span><button type="button" data-mas="${esc(l.id)}" aria-label="Agregar una">+</button></div><br>
+                    <div class="vjc-q"><button type="button" data-menos="${esc(l.id)}" aria-label="Quitar una">−</button><input type="text" inputmode="numeric" data-cant="${esc(l.id)}" value="${l.cantidad}" style="width:${Math.max(4, String(l.cantidad).length + 1)}ch" aria-label="Cantidad"><button type="button" data-mas="${esc(l.id)}" aria-label="Agregar una">+</button></div><br>
                     <button type="button" class="vjc-del" data-quitar="${esc(l.id)}">Quitar</button>
                 </div>
                 <div class="vjc-s">${dinero(l.subtotal)}</div>
