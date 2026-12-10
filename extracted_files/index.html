@@ -214,6 +214,10 @@ window.addEventListener("scroll", reveal);
     // Las tarjetas de "favoritos" usan siempre la foto actual del producto en Admin Precios
     productos.forEach(p => refs.add('prod:' + p.id));
     await Promise.all([...refs].map(async r => { fotos[r] = await VJInicio.foto(r, productos); }));
+    // No anunciar tarjetas de productos ocultos o eliminados (antes mostraban la foto del gel)
+    const hay = o => o && !(String(o.imagen || '').startsWith('prod:') && !fotos[o.imagen]);
+    C.banners = (C.banners || []).filter(hay);
+    ['lineas', 'alivio', 'contienen'].forEach(k => { if (C[k]) C[k].items = (C[k].items || []).filter(hay); });
     const src = ref => esc(/^(prod:|img:)/.test(ref || '') ? (fotos[ref] || 'producto.webp') : (ref || 'producto.webp'));
     const img = (ref, cls) => `<img loading="lazy" decoding="async" src="${src(ref)}" alt="" class="vj-img ${cls}" onerror="this.onerror=null;this.src='producto.webp'">`;
 
