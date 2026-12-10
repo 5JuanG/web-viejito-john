@@ -211,6 +211,8 @@ window.addEventListener("scroll", reveal);
     const refs = new Set();
     const juntar = o => { if (o && typeof o === 'object') Object.values(o).forEach(v => { if (v && typeof v === 'object') juntar(v); else if (typeof v === 'string' && /^(prod:|img:)/.test(v)) refs.add(v); }); };
     juntar(C);
+    // Las tarjetas de "favoritos" usan siempre la foto actual del producto en Admin Precios
+    productos.forEach(p => refs.add('prod:' + p.id));
     await Promise.all([...refs].map(async r => { fotos[r] = await VJInicio.foto(r, productos); }));
     const src = ref => esc(/^(prod:|img:)/.test(ref || '') ? (fotos[ref] || 'producto.webp') : (ref || 'producto.webp'));
     const img = (ref, cls) => `<img loading="lazy" decoding="async" src="${src(ref)}" alt="" class="vj-img ${cls}" onerror="this.onerror=null;this.src='producto.webp'">`;
