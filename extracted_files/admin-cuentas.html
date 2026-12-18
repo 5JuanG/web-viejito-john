@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Cuentas y reparto de ventas | El Viejito John</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = { theme: { extend: { colors: { primary: "#154212", surface: "#f3f4f6" }, fontFamily: { sans: ["Plus Jakarta Sans", "sans-serif"] } } } }
+    </script>
+    <style>[x-cloak] { display: none !important; }</style>
+    <script src="vendor/firebase-app-compat.js"></script>
+    <script src="vendor/firebase-firestore-compat.js"></script>
+    <script src="vendor/firebase-auth-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="admin-auth.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-surface font-sans text-gray-800 antialiased min-h-screen" x-data="cuentas()" x-cloak>
+
+<div x-show="authenticated" class="min-h-screen">
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-sm shadow-sm border-b border-gray-100">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-primary text-2xl">account_balance_wallet</span>
+                <h1 class="text-lg font-extrabold">Cuentas y reparto de ventas</h1>
+            </div>
+            <div class="flex items-center gap-4 text-sm font-medium">
+                <a href="admin-distribuidores.html" class="text-gray-500 hover:text-primary">Distribuidores</a>
+                <a href="admin-ofertas.html" class="text-gray-500 hover:text-primary">Ofertas</a>
+                <a href="admin-pedidos.html" class="text-gray-500 hover:text-primary">Pedidos</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+        <p x-show="cargando" class="text-gray-500 text-sm">Cargando…</p>
+        <p x-show="error" class="bg-red-50 text-red-700 rounded-xl p-3 text-sm" x-text="error"></p>
+
+        <!-- RESUMEN DEL PERIODO -->
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+            <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h2 class="font-bold">¿Cómo se reparte lo vendido?</h2>
+                <div class="flex gap-2">
+                    <template x-for="p in [['semana','Esta semana'],['mes','Este mes'],['todo','Todo']]" :key="p[0]">
+                        <button @click="periodo = p[0]" class="text-xs font-bold px-3 py-1.5 rounded-full border" :class="periodo===p[0] ? 'bg-primary text-white border-primary' : 'bg-white text-gray-600 border-gray-300'" x-text="p[1]"></button>
+                    </template>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div class="rounded-xl bg-gray-50 p-4"><p class="text-xs font-bold text-gray-500">Vendido</p><p class="text-xl font-extrabold" x-text="m(res.ventas)"></p></div>
+                <div class="rounded-xl bg-amber-50 p-4"><p class="text-xs font-bold text-amber-700">Separar para inversión</p><p class="text-xl font-extrabold text-amber-800" x-text="m(res.inversion)"></p></div>
+                <div class="rounded-xl bg-blue-50 p-4"><p class="text-xs font-bold text-blue-700">Ganancia de distribuidores</p><p class="text-xl font-extrabold text-blue-800" x-text="m(res.comision)"></p></div>
+                <div class="rounded-xl bg-green-50 p-4"><p class="text-xs font-bold text-green-700">Tu ganancia</p><p class="text-xl font-extrabold text-green-800" x-text="m(res.dueno)"></p></div>
+            </div>
+            <p class="text-xs text-gray-500 mt-3">Incluye pedidos de la tienda pagados, enviados o entregados (por fecha de pago, sin envío) y las entregas en efectivo a precio de distribuidor. Inversión = costo de materia prima, envase y etiquetas de cada pieza. Tu ganancia = precio de distribuidor − inversión (o precio de venta − inversión si el cliente no tiene distribuidor).</p>
+            <p x-show="res.sinCosto" class="text-xs font-bold text-red-600 mt-2" x-text="res.sinCosto + ' línea(s) de producto sin costo: captura el costo abajo en “Costo por pieza” para que el cálculo sea exacto.'"></p>
+            <p x-show="res.sinPrecioDist" class="text-xs font-bold text-red-600 mt-1" x-text="res.sinPrecioDist + ' línea(s) de clientes con distribuidor sin precio de distribuidor capturado: se contaron sin comisión.'"></p>
+        </section>
+
+        <!-- CUENTAS POR DISTRIBUIDOR -->
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+            <h2 class="font-bold mb-1">Cuenta de cada distribuidor</h2>
+            <p class="text-xs text-gray-500 mb-3">Saldo = lo que te debe por efectivo − lo que le debes por comisión de ventas pagadas en Mercado Pago. Positivo: te debe. Negativo: le debes.</p>
+            <p x-show="!listaDist.length && !cargando" class="text-sm text-gray-500">Todavía no hay distribuidores autorizados.</p>
+            <div class="divide-y divide-gray-100">
+                <template x-for="d in listaDist" :key="d.id">
+                    <div class="py-4">
+                        <div class="flex flex-wrap items-start justify-between gap-3">
+                            <div>
+                                <p class="font-bold" x-text="d.nombre || d.id"></p>
+                                <p class="text-xs text-gray-500" x-text="d.id"></p>
+                            </div>
+                            <p class="text-lg font-extrabold" :class="d.saldo > 0 ? 'text-green-700' : (d.saldo < 0 ? 'text-red-600' : 'text-gray-500')" x-text="(d.saldo > 0 ? 'Te debe ' : (d.saldo < 0 ? 'Le debes ' : 'En ceros ')) + m(Math.abs(d.saldo))"></p>
+                        </div>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mt-3 text-xs">
+                            <div class="bg-gray-50 rounded-lg p-2"><b>Efectivo entregado</b><br><span x-text="m(d.efectivoEntregado)"></span></div>
+                            <div class="bg-gray-50 rounded-lg p-2"><b>Ya te abonó</b><br><span x-text="m(d.abonado)"></span></div>
+                            <div class="bg-gray-50 rounded-lg p-2"><b>Comisión generada (Mercado Pago)</b><br><span x-text="m(d.comision)"></span></div>
+                            <div class="bg-gray-50 rounded-lg p-2"><b>Ya le pagaste</b><br><span x-text="m(d.pagado)"></span></div>
+                        </div>
+                        <div class="flex flex-wrap gap-3 mt-3 text-sm">
+                            <button @click="abrirMov(d, 'abono_efectivo')" class="font-bold text-primary hover:underline">+ Registrar abono suyo (me pagó efectivo)</button>
+                            <button @click="abrirMov(d, 'pago_comision')" class="font-bold text-primary hover:underline">+ Registrar pago mío (le pagué comisión)</button>
+                            <button @click="abrirEntrega(d)" class="font-bold text-primary hover:underline">+ Entrega de producto en efectivo</button>
+                            <button @click="verMov = (verMov === d.id ? '' : d.id)" class="text-gray-600 hover:underline" x-text="verMov === d.id ? 'Ocultar movimientos' : 'Ver movimientos'"></button>
+                        </div>
+                        <div x-show="verMov === d.id" class="mt-3 border border-gray-100 rounded-xl divide-y divide-gray-100">
+                            <template x-for="m in movDe(d.id)" :key="m.id">
+                                <div class="px-3 py-2 flex items-center justify-between gap-3 text-sm">
+                                    <div class="min-w-0">
+                                        <p class="font-semibold" x-text="ETQ[m.tipo] + ' · ' + m(m.monto)"></p>
+                                        <p class="text-xs text-gray-500 truncate" x-text="fechaTxt(m.fecha) + (m.tipo === 'entrega_efectivo' ? ' · ' + (m.items||[]).map(i => i.cantidad + '× ' + i.nombre).join(', ') : '') + (m.nota ? ' · ' + m.nota : '')"></p>
+                                    </div>
+                                    <button @click="borrarMov(m)" class="text-xs text-red-600 hover:underline whitespace-nowrap">Borrar</button>
+                                </div>
+                            </template>
+                            <p x-show="!movDe(d.id).length" class="px-3 py-2 text-sm text-gray-500">Sin movimientos todavía.</p>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </section>
+
+        <!-- FORMULARIO DE MOVIMIENTO -->
+        <section x-show="form.tipo" class="bg-white rounded-2xl shadow-sm border-2 border-primary p-5">
+            <h2 class="font-bold mb-1" x-text="form.tipo ? ETQ[form.tipo] + ' — ' + (form.dist.nombre || form.dist.id) : ''"></h2>
+
+            <template x-if="form.tipo === 'entrega_efectivo'">
+                <div class="mt-2">
+                    <p class="text-xs text-gray-500 mb-2">El precio es el de distribuidor de cada producto. Al guardar, baja el inventario de piezas terminadas.</p>
+                    <template x-for="(l, i) in form.lineas" :key="i">
+                        <div class="flex gap-2 mb-2 items-center">
+                            <select x-model="l.id" class="flex-1 rounded-lg border-gray-300 text-sm">
+                                <option value="">Elige producto…</option>
+                                <template x-for="p in productosVenta" :key="p.id"><option :value="p.id" x-text="p.nombre + ' — ' + (m(precioDist[p.id] || 0))"></option></template>
+                            </select>
+                            <input type="number" min="1" x-model.number="l.cantidad" class="w-24 rounded-lg border-gray-300 text-sm" placeholder="Piezas">
+                            <button @click="form.lineas.splice(i, 1)" class="text-red-600 text-sm">Quitar</button>
+                        </div>
+                    </template>
+                    <button @click="form.lineas.push({ id: '', cantidad: 1 })" class="text-sm font-bold text-primary hover:underline">+ Agregar otro producto</button>
+                    <p class="font-bold mt-3">Me debe: <span x-text="m(totalEntrega())"></span></p>
+                </div>
+            </template>
+
+            <template x-if="form.tipo !== 'entrega_efectivo'">
+                <label class="block mt-2 text-xs font-bold text-gray-500">Monto
+                    <input type="number" min="0" step="0.01" x-model.number="form.monto" class="mt-1 w-48 block rounded-lg border-gray-300 text-sm">
+                </label>
+            </template>
+            <label class="block mt-3 text-xs font-bold text-gray-500">Nota (opcional)
+                <input type="text" x-model="form.nota" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+            </label>
+            <div class="flex gap-3 mt-4">
+                <button @click="guardarMov()" :disabled="guardando" class="bg-primary text-white text-sm font-bold px-5 py-2 rounded-full disabled:opacity-60">Guardar</button>
+                <button @click="form.tipo = ''" class="text-sm text-gray-600 underline">Cancelar</button>
+            </div>
+        </section>
+
+        <!-- COSTO POR PIEZA -->
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+            <div class="flex items-center justify-between">
+                <h2 class="font-bold">Costo por pieza (inversión)</h2>
+                <button @click="verCostos = !verCostos" class="text-sm text-primary font-bold hover:underline" x-text="verCostos ? 'Ocultar' : 'Ver y corregir'"></button>
+            </div>
+            <p class="text-xs text-gray-500 mt-1">Se calcula solo con tus fórmulas (materia prima, envase y etiquetas). Si quieres usar otro costo en algún producto, escríbelo; vacío = automático.</p>
+            <div x-show="verCostos" class="mt-3 border border-gray-100 rounded-xl divide-y divide-gray-100">
+                <template x-for="p in productosVenta" :key="p.id">
+                    <div class="px-3 py-2 flex items-center justify-between gap-3">
+                        <div class="min-w-0"><p class="text-sm font-semibold truncate" x-text="p.nombre"></p>
+                            <p class="text-xs text-gray-400" x-text="'Automático: ' + (auto[p.id] ? m2(auto[p.id]) : 'sin fórmula ligada')"></p></div>
+                        <input type="number" min="0" step="0.01" x-model="override[p.id]" placeholder="Costo manual" class="w-32 rounded-lg border-gray-300 text-sm">
+                    </div>
+                </template>
+                <div class="p-3"><button @click="guardarCostos()" class="bg-primary text-white text-sm font-bold px-5 py-2 rounded-full">Guardar costos</button></div>
+            </div>
+        </section>
+    </main>
+
+    <div x-show="mensaje" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm px-5 py-3 rounded-full shadow-lg" x-text="mensaje"></div>
+</div>
+
+<script>
+document.addEventListener('alpine:init', () => {
+    const VENDIDOS = ['pagado', 'enviado', 'entregado'];
+    Alpine.data('cuentas', () => ({
+        authenticated: false, db: null, cargando: true, guardando: false, error: '', mensaje: '',
+        periodo: 'mes', verMov: '', verCostos: false,
+        ETQ: { entrega_efectivo: 'Entrega en efectivo', abono_efectivo: 'Abono del distribuidor', pago_comision: 'Pago de comisión al distribuidor' },
+        productos: [], cuentasDist: [], precioDist: {}, orders: [], movs: [], auto: {}, override: {},
+        form: { tipo: '', dist: {}, monto: '', nota: '', lineas: [] },
+        res: { ventas: 0, inversion: 0, comision: 0, dueno: 0, sinCosto: 0, sinPrecioDist: 0 },
+        listaDist: [],
+
+        m(n) { return '$' + (Number(n) || 0).toLocaleString('es-MX', { maximumFractionDigits: 0 }); },
+        m2(n) { return '$' + (Number(n) || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); },
+        aviso(t) { this.mensaje = t; setTimeout(() => { this.mensaje = ''; }, 3500); },
+        fechaTxt(f) { return f ? new Date(f).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : ''; },
+
+        get productosVenta() { return this.productos.filter(p => p.activo !== false && p.tipo !== 'caja' && p.tipo !== 'mayoreo').sort((a, b) => (a.orden || 0) - (b.orden || 0)); },
+
+        async init() {
+            await window.vjAuthReady;
+            this.authenticated = true;
+            this.db = (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) ? firebase.firestore() : null;
+            this.$watch('periodo', () => this.calcular());
+            await this.cargar();
+        },
+
+        async cargar() {
+            this.cargando = true; this.error = '';
+            if (!this.db) { this.error = 'No hay conexión con la base de datos.'; this.cargando = false; return; }
+            try {
+                const rd = async n => (await this.db.collection(n).get()).docs.map(d => ({ id: d.id, ...d.data() }));
+                const [prods, cts, pd, ords, movs, ins, forms] = await Promise.all([rd('productos'), rd('distribuidores'), rd('preciosDistribuidor'), rd('orders'), rd('cuentasMov'), rd('vj_insumos'), rd('vj_formulas')]);
+                this.productos = prods; this.cuentasDist = cts; this.orders = ords; this.movs = movs;
+                this.precioDist = {}; pd.forEach(x => { const v = Number(x.precio); if (v > 0) this.precioDist[x.id] = v; });
+                // Costo automático por pieza: igual que el simulador (insumos de la fórmula ligada a cada producto)
+                const insMap = {}; ins.forEach(i => insMap[i.id] = i);
+                const unit = it => { if (!it) return 0; if (it.costoBase != null) return Number(it.costoBase) || 0; let q = it.qty || 1; if (it.tipo === 'etiqueta' && it.rendimiento) q = q * it.rendimiento; return (it.cost || 0) / Math.max(q, 1); };
+                this.auto = {};
+                prods.forEach(p => {
+                    const f = forms.find(x => x.id === p.formulaId); if (!f) return;
+                    const porPieza = (f.ingredients || []).reduce((t, g) => t + unit(insMap[g.insumoId]) * (g.qty || 0), 0);
+                    this.auto[p.id] = porPieza * (p.tipo === 'caja' ? (parseInt(p.piezas) || 1) : 1);
+                });
+                try { const c = await this.db.collection('cuentasConfig').doc('main').get(); const o = (c.exists && c.data().costos) || {}; this.override = { ...o }; } catch (e) { this.override = {}; }
+            } catch (e) {
+                console.error(e);
+                this.error = 'No se pudo leer: ' + (e.code || e.message || e) + '. Si dice permission-denied, vuelve a ejecutar DESPLEGAR.bat.';
+            }
+            this.cargando = false;
+            this.calcular();
+        },
+
+        costo(id) {
+            const m = this.override[id];
+            if (m !== undefined && m !== '' && m !== null && !isNaN(Number(m))) return Number(m);
+            return this.auto[id] || 0;
+        },
+        enPeriodo(fecha) {
+            if (this.periodo === 'todo') return true;
+            const d = new Date(fecha || 0), h = new Date();
+            if (this.periodo === 'mes') return d.getFullYear() === h.getFullYear() && d.getMonth() === h.getMonth();
+            const ini = new Date(h); ini.setHours(0, 0, 0, 0); ini.setDate(ini.getDate() - ((ini.getDay() + 6) % 7)); // lunes
+            return d >= ini;
+        },
+
+        // Reparte cada línea vendida en: inversión, ganancia del distribuidor y ganancia del dueño
+        calcular() {
+            const cta = {}; this.cuentasDist.forEach(c => { cta[c.id] = c; });
+            const por = {}; // distribuidor -> acumulados de todo el tiempo
+            this.cuentasDist.filter(c => (c.nivel || 'distribuidores') === 'distribuidores').forEach(c => { por[c.id] = { id: c.id, nombre: c.nombre, comision: 0, efectivoEntregado: 0, abonado: 0, pagado: 0 }; });
+            const r = { ventas: 0, inversion: 0, comision: 0, dueno: 0, sinCosto: 0, sinPrecioDist: 0 };
+
+            this.orders.filter(o => VENDIDOS.includes(o.estado)).forEach(o => {
+                const lineas = (o.items && o.items.length) ? o.items : (o.productoId ? [{ id: o.productoId, cantidad: 1, precioUnitario: o.precioUnitario }] : []);
+                const comprador = o.distribuidorCorreo ? cta[String(o.distribuidorCorreo).toLowerCase()] : null;
+                const vinc = comprador && ['mayoreo', 'medioMayoreo'].includes(comprador.nivel) ? (comprador.vinculadoA || '') : '';
+                const cuenta = por[vinc];
+                const dentro = this.enPeriodo(o.pagadoEn || o.fecha);
+                lineas.forEach(l => {
+                    const cant = Number(l.cantidad) || 0, unit = Number(l.precioUnitario) || 0;
+                    const venta = unit * cant, costo = this.costo(l.id) * cant, pd = this.precioDist[l.id] || 0;
+                    let com = 0, dueno;
+                    if (vinc && pd > 0) { com = Math.max(0, unit - pd) * cant; dueno = venta - com - costo; }
+                    else dueno = venta - costo;
+                    if (cuenta) cuenta.comision += com;
+                    if (dentro) {
+                        r.ventas += venta; r.inversion += costo; r.comision += com; r.dueno += dueno;
+                        if (!costo) r.sinCosto++;
+                        if (vinc && !(pd > 0)) r.sinPrecioDist++;
+                    }
+                });
+            });
+
+            this.movs.forEach(m => {
+                const cuenta = por[m.distribuidor];
+                if (m.tipo === 'entrega_efectivo') {
+                    if (cuenta) cuenta.efectivoEntregado += Number(m.monto) || 0;
+                    if (this.enPeriodo(m.fecha)) { const costo = (m.items || []).reduce((s, i) => s + this.costo(i.id) * (Number(i.cantidad) || 0), 0); r.ventas += Number(m.monto) || 0; r.inversion += costo; r.dueno += (Number(m.monto) || 0) - costo; }
+                } else if (m.tipo === 'abono_efectivo') { if (cuenta) cuenta.abonado += Number(m.monto) || 0; }
+                else if (m.tipo === 'pago_comision') { if (cuenta) cuenta.pagado += Number(m.monto) || 0; }
+            });
+
+            Object.values(por).forEach(c => { c.saldo = (c.efectivoEntregado - c.abonado) - (c.comision - c.pagado); });
+            this.res = r;
+            this.listaDist = Object.values(por).sort((a, b) => String(a.nombre || a.id).localeCompare(String(b.nombre || b.id)));
+        },
+
+        movDe(id) { return this.movs.filter(m => m.distribuidor === id).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha))); },
+
+        abrirMov(d, tipo) { this.form = { tipo, dist: d, monto: '', nota: '', lineas: [] }; this.$nextTick(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })); },
+        abrirEntrega(d) { this.form = { tipo: 'entrega_efectivo', dist: d, monto: '', nota: '', lineas: [{ id: '', cantidad: 1 }] }; this.$nextTick(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' })); },
+        totalEntrega() { return this.form.lineas.reduce((s, l) => s + (this.precioDist[l.id] || 0) * (Number(l.cantidad) || 0), 0); },
+
+        async guardarMov() {
+            const f = this.form; if (!f.tipo) return;
+            const base = { tipo: f.tipo, distribuidor: f.dist.id, fecha: new Date().toISOString(), nota: String(f.nota || '').trim() };
+            this.guardando = true;
+            try {
+                if (f.tipo === 'entrega_efectivo') {
+                    const items = f.lineas.filter(l => l.id && Number(l.cantidad) > 0).map(l => { const p = this.productos.find(x => x.id === l.id); return { id: l.id, nombre: p ? p.nombre : l.id, cantidad: Math.floor(Number(l.cantidad)), precioDist: this.precioDist[l.id] || 0 }; });
+                    if (!items.length) { this.aviso('Agrega al menos un producto.'); this.guardando = false; return; }
+                    if (items.some(i => !(i.precioDist > 0))) { this.aviso('Hay un producto sin precio de distribuidor capturado.'); this.guardando = false; return; }
+                    const monto = items.reduce((s, i) => s + i.precioDist * i.cantidad, 0);
+                    await this.db.collection('cuentasMov').add({ ...base, items, monto, inventarioDescontado: true });
+                    await this.moverInventario(items, -1);
+                } else {
+                    const monto = Number(f.monto);
+                    if (!(monto > 0)) { this.aviso('Escribe un monto mayor a 0.'); this.guardando = false; return; }
+                    await this.db.collection('cuentasMov').add({ ...base, monto });
+                }
+                this.aviso('Guardado.'); this.form.tipo = ''; await this.cargar();
+            } catch (e) { console.error(e); this.aviso('No se pudo guardar: ' + (e.code || e.message)); }
+            this.guardando = false;
+        },
+
+        async borrarMov(m) {
+            if (!confirm('¿Borrar este movimiento?' + (m.tipo === 'entrega_efectivo' ? ' Las piezas regresan al inventario.' : ''))) return;
+            try {
+                await this.db.collection('cuentasMov').doc(m.id).delete();
+                if (m.tipo === 'entrega_efectivo' && m.inventarioDescontado) await this.moverInventario(m.items || [], 1);
+                this.aviso('Movimiento borrado.'); await this.cargar();
+            } catch (e) { console.error(e); this.aviso('No se pudo borrar: ' + (e.code || e.message)); }
+        },
+
+        // Igual que admin-pedidos.html: mueve las piezas terminadas (vj_formulas.stockPz) y actualiza "Agotado" del catálogo
+        async moverInventario(lineas, signo) {
+            const tocadas = new Set(), negativos = [];
+            for (const l of lineas) {
+                const c = this.productos.find(x => x.id === l.id);
+                if (!c || !c.formulaId) continue;
+                const uds = (c.tipo === 'caja' ? (parseInt(c.piezas) || 1) : 1) * (Number(l.cantidad) || 1);
+                const ref = this.db.collection('vj_formulas').doc(c.formulaId);
+                try {
+                    const nuevo = await this.db.runTransaction(async t => {
+                        const d = await t.get(ref);
+                        if (!d.exists || d.data().stockPz == null) return null;
+                        const st = d.data().stockPz + signo * uds;
+                        t.update(ref, { stockPz: st });
+                        return st;
+                    });
+                    if (nuevo === null) continue;
+                    tocadas.add(c.formulaId);
+                    if (nuevo < 0) negativos.push(c.nombre);
+                } catch (e) { console.error(e); this.aviso('No se pudo mover el inventario de ' + c.nombre + ': ajústalo a mano en Producción'); }
+            }
+            for (const fid of tocadas) {
+                try {
+                    const st = (await this.db.collection('vj_formulas').doc(fid).get()).data().stockPz;
+                    for (const c of this.productos.filter(x => x.formulaId === fid)) {
+                        const quedan = Math.max(0, Math.floor(st / (c.tipo === 'caja' ? (parseInt(c.piezas) || 1) : 1)));
+                        const disp = quedan > 0;
+                        if (c.disponible !== disp || c.stockDisp !== quedan) { c.disponible = disp; c.stockDisp = quedan; await this.db.collection('productos').doc(c.id).update({ disponible: disp, stockDisp: quedan }); }
+                    }
+                } catch (e) { console.error(e); }
+            }
+            if (negativos.length) this.aviso('Ojo: el inventario quedó en negativo en ' + negativos.join(', '));
+        },
+
+        async guardarCostos() {
+            const costos = {};
+            Object.keys(this.override).forEach(id => { const v = this.override[id]; if (v !== '' && v !== null && v !== undefined && !isNaN(Number(v))) costos[id] = Number(v); });
+            try { await this.db.collection('cuentasConfig').doc('main').set({ costos, actualizado: new Date().toISOString() }); this.aviso('Costos guardados.'); this.calcular(); }
+            catch (e) { console.error(e); this.aviso('No se pudo guardar: ' + (e.code || e.message)); }
+        }
+    }));
+});
+</script>
+</body>
+</html>
