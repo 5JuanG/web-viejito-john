@@ -8,7 +8,7 @@
 // window.VJDistribuidor = { activo, correo, nombre, nivel, etiqueta, precios{id:precio}, listo, abrir(), salir() }
 // ============================================================
 (function () {
-    const API = { activo: false, correo: '', nombre: '', nivel: '', etiqueta: '', precios: {}, listo: null, abrir: () => {}, salir: () => {} };
+    const API = { activo: false, correo: '', nombre: '', nivel: '', etiqueta: '', precios: {}, ofertas: [], listo: null, abrir: () => {}, salir: () => {} };
     const ETIQUETAS = { mayoreo: 'Mayorista', medioMayoreo: 'Medio mayorista', distribuidores: 'Distribuidor', cambaceo: 'Cambaceo' };
     window.VJDistribuidor = API;
 
@@ -22,7 +22,7 @@
     // Carga el estado del usuario actual: ¿está autorizado como distribuidor? ¿qué precios tiene?
     async function cargarEstado(user) {
         const mia = ++version;
-        let activo = false, correo = '', nombre = '', nivel = '', precios = {};
+        let activo = false, correo = '', nombre = '', nivel = '', precios = {}, ofertas = [];
         if (user && user.email) {
             correo = user.email.toLowerCase();
             try {
@@ -36,6 +36,24 @@
                     const ref = nivel === 'distribuidores' ? dbx.collection('preciosDistribuidor') : dbx.collection('preciosNivel').doc(nivel).collection('items');
                     const snap = await ref.get();
                     snap.forEach(x => { const v = Number(x.data().precio); if (v > 0) precios[x.id] = v; });
+                    // Ofertas programadas para este nivel (con cronómetro). Si la cuenta depende de un
+                    // distribuidor, solo cuentan las que ese distribuidor autorizó para ella.
+                    try {
+                        const vinculo = (d.data() && d.data().vinculadoA) || '';
+                        const os = await dbx.collection('ofertasNivel').where('nivel', '==', nivel).get();
+                        for (const o of os.docs) {
+                            const od = o.data();
+                            if (od.cancelada) continue;
+                            const ini = od.inicio && od.inicio.toMillis ? od.inicio.toMillis() : Date.parse(od.inicio);
+                            const fin = od.fin && od.fin.toMillis ? od.fin.toMillis() : Date.parse(od.fin);
+                            if (!fin || fin <= Date.now()) continue;
+                            if (vinculo) {
+                                const a = await dbx.collection('ofertasNivel').doc(o.id).collection('autorizaciones').doc(correo).get();
+                                if (!a.exists || a.data().autorizado !== true) continue;
+                            }
+                            ofertas.push({ id: o.id, titulo: od.titulo || 'Oferta', mensaje: od.mensaje || '', inicio: ini || 0, fin, items: od.items || {} });
+                        }
+                    } catch (e) { console.warn('No se pudieron leer las ofertas del nivel:', e); }
                 }
             } catch (e) {
                 console.warn('No se pudo verificar el acceso de distribuidor:', e);
@@ -43,10 +61,62 @@
             }
         }
         if (mia !== version) return; // llegó un cambio más reciente
-        API.activo = activo; API.correo = activo ? correo : ''; API.nombre = nombre; API.precios = precios;
+        API.base = precios; API.ofertas = ofertas;
+        API.activo = activo; API.correo = activo ? correo : ''; API.nombre = nombre; API.precios = aplicarOfertas(precios, ofertas);
         API.nivel = activo ? nivel : ''; API.etiqueta = activo ? (ETIQUETAS[nivel] || nivel) : '';
         pintarPastilla();
+        pintarOferta();
+        programarCambio();
         window.dispatchEvent(new Event('vj-distribuidor'));
+    }
+
+    // ---------------- Ofertas con cronómetro ----------------
+    // Mezcla el precio de oferta (solo mientras esté vigente) con el precio normal del nivel:
+    // se queda el más bajo, así catálogo, producto, carrito y pedido lo toman sin cambios.
+    function vigentes(ofertas) { const t = Date.now(); return (ofertas || []).filter(o => o.inicio <= t && o.fin > t); }
+    function aplicarOfertas(base, ofertas) {
+        const r = Object.assign({}, base);
+        vigentes(ofertas).forEach(o => Object.keys(o.items || {}).forEach(pid => {
+            const v = Number(o.items[pid]);
+            if (v > 0) r[pid] = r[pid] > 0 ? Math.min(r[pid], v) : v;
+        }));
+        return r;
+    }
+    let tCambio = null, tReloj = null;
+    // Al empezar o terminar una oferta se recalculan los precios sin recargar la página
+    function programarCambio() {
+        clearTimeout(tCambio);
+        const t = Date.now();
+        const marcas = [];
+        (API.ofertas || []).forEach(o => { if (o.inicio > t) marcas.push(o.inicio); if (o.fin > t) marcas.push(o.fin); });
+        if (!marcas.length) return;
+        const ms = Math.min(Math.min.apply(null, marcas) - t + 500, 2147000000);
+        tCambio = setTimeout(() => {
+            API.precios = aplicarOfertas(API.base || {}, API.ofertas);
+            pintarOferta(); programarCambio();
+            window.dispatchEvent(new Event('vj-distribuidor'));
+        }, ms);
+    }
+    const dos = n => String(n).padStart(2, '0');
+    function pintarOferta() {
+        if (!document.body) return;
+        let b = document.getElementById('vjd-oferta');
+        const v = vigentes(API.ofertas);
+        if (!API.activo || !v.length) { if (b) b.remove(); clearInterval(tReloj); return; }
+        if (!b) {
+            b = document.createElement('div'); b.id = 'vjd-oferta';
+            b.style.cssText = 'position:sticky;top:0;z-index:9996;background:#b45309;color:#fff;padding:8px 12px;text-align:center;font:700 13px \'Plus Jakarta Sans\',system-ui,sans-serif';
+            document.body.insertBefore(b, document.body.firstChild);
+        }
+        const o = v.slice().sort((x, y) => x.fin - y.fin)[0];
+        const tick = () => {
+            let r = Math.max(0, Math.floor((o.fin - Date.now()) / 1000));
+            const d = Math.floor(r / 86400); r -= d * 86400;
+            const h = Math.floor(r / 3600); r -= h * 3600;
+            const m = Math.floor(r / 60), sg = r - m * 60;
+            b.innerHTML = esc(o.titulo) + (o.mensaje ? ' · ' + esc(o.mensaje) : '') + ' &nbsp;⏱ termina en <b>' + (d ? d + 'd ' : '') + dos(h) + ':' + dos(m) + ':' + dos(sg) + '</b>';
+        };
+        tick(); clearInterval(tReloj); tReloj = setInterval(tick, 1000);
     }
 
     // ---------------- Interfaz ----------------

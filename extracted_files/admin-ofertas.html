@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Ofertas por nivel | El Viejito John</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = { theme: { extend: { colors: { primary: "#154212", surface: "#f3f4f6" }, fontFamily: { sans: ["Plus Jakarta Sans", "sans-serif"] } } } }
+    </script>
+    <style>[x-cloak] { display: none !important; }</style>
+    <script src="vendor/firebase-app-compat.js"></script>
+    <script src="vendor/firebase-firestore-compat.js"></script>
+    <script src="vendor/firebase-auth-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="admin-auth.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body class="bg-surface font-sans text-gray-800 antialiased min-h-screen" x-data="ofertasAdmin()" x-cloak>
+
+<div x-show="authenticated" class="min-h-screen">
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-sm shadow-sm border-b border-gray-100">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <span class="material-symbols-outlined text-primary text-2xl">local_offer</span>
+                <h1 class="text-lg font-extrabold">Ofertas por nivel</h1>
+            </div>
+            <div class="flex items-center gap-4 text-sm font-medium">
+                <a href="admin-distribuidores.html" class="text-gray-500 hover:text-primary">Distribuidores</a>
+                <a href="admin-precios.html" class="text-gray-500 hover:text-primary">Precios</a>
+                <a href="admin-pedidos.html" class="text-gray-500 hover:text-primary">Pedidos</a>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-5xl mx-auto px-4 py-6 space-y-6">
+
+        <section class="bg-amber-50 border border-amber-200 rounded-2xl p-5 text-sm text-amber-900">
+            <h2 class="font-bold mb-2">Cómo funcionan</h2>
+            <ol class="list-decimal ml-5 space-y-1">
+                <li>Creas la oferta: nivel (mayorista, medio mayorista, distribuidor o cambaceo), productos con su precio de oferta, y fecha y hora de inicio y fin.</li>
+                <li>Mientras está vigente, solo las cuentas de ese nivel ven el precio de oferta y un <b>cronómetro</b>; al terminar se quita sola y vuelve el precio normal. El público nunca la ve.</li>
+                <li>Si un mayorista o medio mayorista tiene un <b>distribuidor asignado</b>, la oferta solo se le activa cuando ese distribuidor la autoriza (en <b>mis-clientes.html</b>). Sin autorización no se activa.</li>
+                <li>En <b>Avisar por WhatsApp</b> sale la lista de quienes ya pueden recibirla, con un botón por persona que abre el chat con el mensaje escrito.</li>
+            </ol>
+        </section>
+
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+            <h2 class="font-bold mb-3" x-text="editandoId ? 'Editar oferta' : 'Nueva oferta'"></h2>
+            <div class="grid md:grid-cols-2 gap-3">
+                <label class="text-xs font-bold text-gray-500">Título
+                    <input type="text" x-model="f.titulo" placeholder="Ej. Oferta de fin de año" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                </label>
+                <label class="text-xs font-bold text-gray-500">Nivel al que va dirigida
+                    <select x-model="f.nivel" @change="f.items = {}" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                        <template x-for="(et, k) in NIVELES" :key="k"><option :value="k" x-text="et"></option></template>
+                    </select>
+                </label>
+                <label class="text-xs font-bold text-gray-500">Inicia
+                    <input type="datetime-local" x-model="f.inicio" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                </label>
+                <label class="text-xs font-bold text-gray-500">Termina (el cronómetro cuenta hasta aquí)
+                    <input type="datetime-local" x-model="f.fin" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                </label>
+                <label class="text-xs font-bold text-gray-500 md:col-span-2">Mensaje corto (opcional)
+                    <input type="text" x-model="f.mensaje" maxlength="120" placeholder="Ej. Precio especial solo esta semana" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                </label>
+            </div>
+
+            <h3 class="font-bold text-sm mt-5 mb-2">Productos y precio de oferta</h3>
+            <p class="text-xs text-gray-500 mb-2">Deja vacío el producto que no entra en la oferta. Se usa el precio más bajo entre el de oferta y el normal de ese nivel.</p>
+            <div class="divide-y divide-gray-100 border border-gray-100 rounded-xl">
+                <template x-for="p in productos" :key="p.id">
+                    <div class="px-3 py-2 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-sm font-semibold truncate" x-text="p.nombre"></p>
+                            <p class="text-xs text-gray-400" x-text="'Público: $' + (p.precio ?? 0) + (p[f.nivel] ? ' · Precio de este nivel: $' + p[f.nivel] : '')"></p>
+                        </div>
+                        <input type="number" min="0" step="0.01" placeholder="Precio oferta" x-model.number="f.items[p.id]" class="w-32 rounded-lg border-gray-300 text-sm">
+                    </div>
+                </template>
+                <p x-show="!productos.length" class="p-3 text-sm text-gray-500">No se pudieron cargar los productos.</p>
+            </div>
+
+            <div class="flex gap-3 mt-4">
+                <button @click="guardar()" :disabled="guardando" class="bg-primary text-white text-sm font-bold px-5 py-2 rounded-full disabled:opacity-60" x-text="editandoId ? 'Guardar cambios' : 'Programar oferta'"></button>
+                <button x-show="editandoId" @click="nueva()" class="text-sm text-gray-600 underline">Cancelar edición</button>
+            </div>
+        </section>
+
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+            <h2 class="font-bold mb-3">Ofertas programadas <span class="text-gray-400 font-medium" x-text="'(' + lista.length + ')'"></span></h2>
+            <p x-show="cargando" class="text-gray-500 text-sm">Cargando…</p>
+            <p x-show="error" class="bg-red-50 text-red-700 rounded-xl p-3 text-sm" x-text="error"></p>
+            <p x-show="!cargando && !error && !lista.length" class="text-gray-500 text-sm">Todavía no hay ofertas.</p>
+            <div class="divide-y divide-gray-100">
+                <template x-for="o in lista" :key="o.id">
+                    <div class="py-3 flex flex-wrap items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="font-bold"><span x-text="o.titulo"></span>
+                                <span class="ml-2 text-xs font-bold px-2 py-0.5 rounded-full" :class="{'bg-green-100 text-green-800': estado(o)==='vigente','bg-blue-100 text-blue-800': estado(o)==='programada','bg-gray-100 text-gray-600': estado(o)==='terminada' || estado(o)==='cancelada'}" x-text="estado(o)"></span></p>
+                            <p class="text-sm text-gray-500" x-text="NIVELES[o.nivel] + ' · ' + Object.keys(o.items||{}).length + ' producto(s) · ' + fechaTxt(o.inicioMs) + ' → ' + fechaTxt(o.finMs)"></p>
+                            <p x-show="estado(o)==='vigente'" class="text-sm font-bold text-amber-700" x-text="'Termina en ' + restante(o.finMs)"></p>
+                        </div>
+                        <div class="flex items-center gap-3 text-sm">
+                            <button @click="abrirCola(o)" class="font-bold text-primary hover:underline">Avisar por WhatsApp</button>
+                            <button @click="editar(o)" class="text-gray-600 hover:underline">Editar</button>
+                            <button x-show="estado(o)!=='cancelada'" @click="cancelar(o)" class="text-amber-700 hover:underline">Cancelar</button>
+                            <button @click="borrar(o)" class="text-red-600 hover:underline">Borrar</button>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </section>
+
+        <section x-show="cola.oferta" class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
+            <div class="flex items-center justify-between mb-1">
+                <h2 class="font-bold">Avisar por WhatsApp: <span x-text="cola.oferta && cola.oferta.titulo"></span></h2>
+                <button @click="cola.oferta = null" class="text-sm text-gray-500 underline">Cerrar</button>
+            </div>
+            <p class="text-xs text-gray-500 mb-3">Toca “Enviar” en cada persona: se abre su chat con el mensaje ya escrito y solo das enviar. Quien depende de un distribuidor aparece hasta que ese distribuidor autorice la oferta.</p>
+            <p x-show="cola.cargando" class="text-sm text-gray-500">Cargando…</p>
+            <div class="divide-y divide-gray-100">
+                <template x-for="c in cola.filas" :key="c.id">
+                    <div class="py-2 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="font-semibold text-sm" x-text="c.nombre || c.id"></p>
+                            <p class="text-xs text-gray-500" x-text="c.motivo"></p>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span x-show="c.enviado" class="text-xs font-bold text-green-700">Enviado ✓</span>
+                            <a x-show="c.puede" :href="c.enlace" target="_blank" rel="noopener" @click="marcarEnviado(c)" class="bg-primary text-white text-xs font-bold px-4 py-2 rounded-full" x-text="c.enviado ? 'Reenviar' : 'Enviar'"></a>
+                        </div>
+                    </div>
+                </template>
+                <p x-show="!cola.cargando && !cola.filas.length" class="text-sm text-gray-500 py-2">No hay cuentas de ese nivel con teléfono capturado.</p>
+            </div>
+        </section>
+    </main>
+
+    <div x-show="mensaje" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-gray-900 text-white text-sm px-5 py-3 rounded-full shadow-lg" x-text="mensaje"></div>
+</div>
+
+<script>
+document.addEventListener('alpine:init', () => {
+    Alpine.data('ofertasAdmin', () => ({
+        authenticated: false, db: null, cargando: true, guardando: false, error: '', mensaje: '', ahora: Date.now(),
+        NIVELES: { mayoreo: 'Mayorista', medioMayoreo: 'Medio mayorista', distribuidores: 'Distribuidor', cambaceo: 'Cambaceo' },
+        productos: [], lista: [], editandoId: null,
+        f: { titulo: '', nivel: 'mayoreo', inicio: '', fin: '', mensaje: '', items: {} },
+        cola: { oferta: null, filas: [], cargando: false },
+
+        aviso(t) { this.mensaje = t; setTimeout(() => { this.mensaje = ''; }, 3500); },
+
+        async init() {
+            await window.vjAuthReady;
+            this.authenticated = true;
+            this.db = (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) ? firebase.firestore() : null;
+            setInterval(() => { this.ahora = Date.now(); }, 1000);
+            await this.cargar();
+        },
+
+        async cargar() {
+            this.cargando = true; this.error = '';
+            if (!this.db) { this.error = 'No hay conexión con la base de datos.'; this.cargando = false; return; }
+            try {
+                const ps = await this.db.collection('productos').get();
+                this.productos = ps.docs.map(d => ({ id: d.id, ...d.data() }))
+                    .filter(p => p.activo !== false && p.tipo !== 'caja' && p.tipo !== 'mayoreo')
+                    .sort((a, b) => (a.orden || 0) - (b.orden || 0));
+                const os = await this.db.collection('ofertasNivel').get();
+                this.lista = os.docs.map(d => {
+                    const x = d.data();
+                    const ms = v => v && v.toMillis ? v.toMillis() : Date.parse(v) || 0;
+                    return { id: d.id, ...x, inicioMs: ms(x.inicio), finMs: ms(x.fin) };
+                }).sort((a, b) => b.finMs - a.finMs);
+            } catch (e) {
+                console.error(e);
+                this.error = 'No se pudo leer: ' + (e.code || e.message || e) + '. Si dice permission-denied, falta publicar las reglas nuevas (ejecuta DESPLEGAR.bat).';
+            }
+            this.cargando = false;
+        },
+
+        estado(o) {
+            if (o.cancelada) return 'cancelada';
+            if (this.ahora < o.inicioMs) return 'programada';
+            if (this.ahora >= o.finMs) return 'terminada';
+            return 'vigente';
+        },
+        fechaTxt(ms) { return ms ? new Date(ms).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' }) : '—'; },
+        restante(fin) {
+            let r = Math.max(0, Math.floor((fin - this.ahora) / 1000));
+            const d = Math.floor(r / 86400); r -= d * 86400;
+            const h = Math.floor(r / 3600); r -= h * 3600;
+            const m = Math.floor(r / 60), s = r - m * 60;
+            const z = n => String(n).padStart(2, '0');
+            return (d ? d + 'd ' : '') + z(h) + ':' + z(m) + ':' + z(s);
+        },
+        aLocal(ms) { const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); },
+
+        nueva() { this.editandoId = null; this.f = { titulo: '', nivel: 'mayoreo', inicio: '', fin: '', mensaje: '', items: {} }; },
+        editar(o) {
+            this.editandoId = o.id;
+            this.f = { titulo: o.titulo || '', nivel: o.nivel, inicio: this.aLocal(o.inicioMs), fin: this.aLocal(o.finMs), mensaje: o.mensaje || '', items: { ...(o.items || {}) } };
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        },
+
+        async guardar() {
+            const titulo = String(this.f.titulo || '').trim();
+            const ini = new Date(this.f.inicio).getTime(), fin = new Date(this.f.fin).getTime();
+            const items = {};
+            Object.keys(this.f.items).forEach(id => { const v = Number(this.f.items[id]); if (v > 0) items[id] = v; });
+            if (!titulo) { this.aviso('Escribe un título.'); return; }
+            if (!ini || !fin) { this.aviso('Elige fecha y hora de inicio y de fin.'); return; }
+            if (fin <= ini) { this.aviso('El fin debe ser después del inicio.'); return; }
+            if (!Object.keys(items).length) { this.aviso('Pon precio de oferta al menos a un producto.'); return; }
+            this.guardando = true;
+            try {
+                const T = firebase.firestore.Timestamp;
+                const datos = { titulo, nivel: this.f.nivel, mensaje: String(this.f.mensaje || '').trim(), items, inicio: T.fromMillis(ini), fin: T.fromMillis(fin), cancelada: false };
+                if (this.editandoId) await this.db.collection('ofertasNivel').doc(this.editandoId).update(datos);
+                else await this.db.collection('ofertasNivel').add({ ...datos, creada: new Date().toISOString() });
+                this.aviso(this.editandoId ? 'Oferta actualizada.' : 'Oferta programada.');
+                this.nueva(); await this.cargar();
+            } catch (e) { console.error(e); this.aviso('No se pudo guardar: ' + (e.code || e.message)); }
+            this.guardando = false;
+        },
+
+        async cancelar(o) {
+            if (!confirm('¿Cancelar la oferta "' + o.titulo + '"? Deja de verse al instante.')) return;
+            try { await this.db.collection('ofertasNivel').doc(o.id).update({ cancelada: true }); this.aviso('Oferta cancelada.'); await this.cargar(); }
+            catch (e) { this.aviso('No se pudo cancelar: ' + (e.code || e.message)); }
+        },
+        async borrar(o) {
+            if (!confirm('¿Borrar definitivamente la oferta "' + o.titulo + '"?')) return;
+            try { await this.db.collection('ofertasNivel').doc(o.id).delete(); this.aviso('Oferta borrada.'); if (this.cola.oferta && this.cola.oferta.id === o.id) this.cola.oferta = null; await this.cargar(); }
+            catch (e) { this.aviso('No se pudo borrar: ' + (e.code || e.message)); }
+        },
+
+        // ---------- Cola de WhatsApp ----------
+        telefono(t) {
+            const d = String(t || '').replace(/\D/g, '');
+            if (d.length === 10) return '521' + d;
+            if (d.length === 12 && d.startsWith('52')) return '521' + d.slice(2);
+            return d;
+        },
+        mensajeWA(o, nombre) {
+            const nom = {}; this.productos.forEach(p => { nom[p.id] = p.nombre; });
+            const lineas = Object.keys(o.items || {}).map(id => '- ' + (nom[id] || id) + ': $' + o.items[id]).join('\n');
+            return 'Hola ' + (nombre || '') + ', en VJ.Lab tenemos una oferta para ti: ' + o.titulo + '.\n' +
+                (o.mensaje ? o.mensaje + '\n' : '') + lineas +
+                '\nVálida hasta el ' + this.fechaTxt(o.finMs) + '. Entra con tu cuenta para verla con su cronómetro: ' + location.origin + '/products.html';
+        },
+        async abrirCola(o) {
+            this.cola = { oferta: o, filas: [], cargando: true };
+            try {
+                const cs = await this.db.collection('distribuidores').where('nivel', '==', o.nivel).get();
+                const aut = {}, env = {};
+                (await this.db.collection('ofertasNivel').doc(o.id).collection('autorizaciones').get()).forEach(d => { aut[d.id] = d.data().autorizado === true; });
+                (await this.db.collection('ofertasNivel').doc(o.id).collection('enviados').get()).forEach(d => { env[d.id] = true; });
+                const dist = {}; // nombre de cada distribuidor, para mostrar de quién depende cada cliente
+                (await this.db.collection('distribuidores').where('nivel', '==', 'distribuidores').get()).forEach(d => { dist[d.id] = d.data().nombre || d.id; });
+                this.cola.filas = cs.docs.map(d => {
+                    const c = { id: d.id, ...d.data() };
+                    const tel = this.telefono(c.telefono);
+                    const vinculo = c.vinculadoA || '';
+                    let puede = true, motivo = c.telefono || '';
+                    if (!tel) { puede = false; motivo = 'Sin teléfono capturado'; }
+                    else if (vinculo && !aut[c.id]) { puede = false; motivo = 'Esperando autorización de ' + (dist[vinculo] || vinculo); }
+                    else if (vinculo) motivo += ' · autorizada por ' + (dist[vinculo] || vinculo);
+                    return { id: c.id, nombre: c.nombre, puede, motivo, enviado: !!env[c.id], enlace: puede ? 'https://wa.me/' + tel + '?text=' + encodeURIComponent(this.mensajeWA(o, c.nombre)) : '#' };
+                }).sort((a, b) => Number(b.puede) - Number(a.puede) || String(a.nombre).localeCompare(String(b.nombre)));
+            } catch (e) { console.error(e); this.aviso('No se pudo armar la lista: ' + (e.code || e.message)); }
+            this.cola.cargando = false;
+        },
+        async marcarEnviado(c) {
+            c.enviado = true;
+            try { await this.db.collection('ofertasNivel').doc(this.cola.oferta.id).collection('enviados').doc(c.id).set({ fecha: new Date().toISOString() }); } catch (e) { /* no es crítico */ }
+        }
+    }));
+});
+</script>
+</body>
+</html>

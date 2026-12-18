@@ -76,10 +76,32 @@ service cloud.firestore {
     }
 
     // Lista de distribuidores: cada uno solo puede leer su propio registro; solo el administrador la edita.
+    // Un distribuidor también puede leer los registros de SUS clientes (campo vinculadoA = su correo).
     match /distribuidores/{correo} {
       allow read: if isAdmin()
-        || (request.auth != null && request.auth.token.email != null && correo == request.auth.token.email.lower());
+        || (request.auth != null && request.auth.token.email != null && correo == request.auth.token.email.lower())
+        || (esDistribuidor() && resource.data.get('vinculadoA', '') == request.auth.token.email.lower());
       allow write: if isAdmin();
+    }
+
+    // Ofertas programadas por nivel (con inicio y fin). Cada cuenta lee solo las de su nivel;
+    // un distribuidor además lee las de mayoristas y medio mayoristas para autorizarlas a sus clientes.
+    match /ofertasNivel/{id} {
+      allow read: if isAdmin()
+        || (tieneCuenta() && nivelCuenta() == resource.data.nivel)
+        || (esDistribuidor() && resource.data.nivel in ['mayoreo', 'medioMayoreo']);
+      allow write: if isAdmin();
+
+      // Autorización del distribuidor para cada cliente suyo: sin autorizar, la oferta no se activa.
+      match /autorizaciones/{cliente} {
+        allow read: if isAdmin()
+          || (request.auth != null && request.auth.token.email != null && cliente == request.auth.token.email.lower())
+          || (esDistribuidor() && exists(/databases/$(database)/documents/distribuidores/$(cliente))
+              && get(/databases/$(database)/documents/distribuidores/$(cliente)).data.get('vinculadoA', '') == request.auth.token.email.lower());
+        allow write: if isAdmin()
+          || (esDistribuidor() && exists(/databases/$(database)/documents/distribuidores/$(cliente))
+              && get(/databases/$(database)/documents/distribuidores/$(cliente)).data.get('vinculadoA', '') == request.auth.token.email.lower());
+      }
     }
     // Precio de distribuidor: privado. Solo lo leen los distribuidores autorizados y el administrador.
     match /preciosDistribuidor/{id} {

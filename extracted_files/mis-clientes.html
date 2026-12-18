@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Mis clientes | El Viejito John</title>
+    <link rel="icon" href="favicon.png" type="image/png">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body{margin:0;background:#f3f4f6;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#1f2937}
+        header{background:#fff;border-bottom:1px solid #e5e7eb;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+        header h1{margin:0;font-size:18px;font-weight:800;color:#154212}
+        header a{color:#154212;font-size:14px;font-weight:700;text-decoration:none}
+        main{max-width:760px;margin:0 auto;padding:16px}
+        .card{background:#fff;border-radius:16px;border:1px solid #e5e7eb;padding:16px;margin-bottom:14px}
+        .card h2{margin:0 0 2px;font-size:16px;font-weight:800}
+        .sub{font-size:13px;color:#6b7280;margin:0 0 10px}
+        .fila{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #f3f4f6}
+        .fila b{font-size:14px}
+        .fila small{display:block;color:#6b7280;font-size:12px}
+        button{border:0;border-radius:999px;padding:8px 16px;font:700 13px inherit;cursor:pointer;background:#154212;color:#fff}
+        button.off{background:#e5e7eb;color:#374151}
+        button.sec{background:none;color:#154212;text-decoration:underline;padding:4px 0}
+        .aviso{background:#fff7ed;color:#9a3412;border-radius:12px;padding:12px;font-size:14px}
+        #msg{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;display:none}
+    </style>
+    <script src="vendor/firebase-app-compat.js"></script>
+    <script src="vendor/firebase-firestore-compat.js"></script>
+    <script src="vendor/firebase-auth-compat.js"></script>
+    <script src="firebase-config.js"></script>
+    <script src="distribuidor.js"></script>
+</head>
+<body>
+<header><h1>Mis clientes y ofertas</h1><a href="products.html">Ir al catálogo</a></header>
+<main id="app"><div class="card">Cargando…</div></main>
+<div id="msg"></div>
+
+<script>
+(function () {
+    const app = document.getElementById('app');
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const ETQ = { mayoreo: 'Mayorista', medioMayoreo: 'Medio mayorista' };
+    const ms = v => v && v.toMillis ? v.toMillis() : Date.parse(v) || 0;
+    const fecha = t => new Date(t).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+    const msg = document.getElementById('msg');
+    function aviso(t) { msg.textContent = t; msg.style.display = 'block'; clearTimeout(aviso._t); aviso._t = setTimeout(() => { msg.style.display = 'none'; }, 2500); }
+
+    let db, yo, clientes = [], ofertas = [], aut = {};
+
+    async function arrancar() {
+        await VJDistribuidor.listo;
+        const D = VJDistribuidor;
+        if (!D.activo || D.nivel !== 'distribuidores') {
+            app.innerHTML = '<div class="card"><h2>Entra con tu cuenta de distribuidor</h2><p class="sub">Aquí autorizas las ofertas para tus clientes mayoristas y medio mayoristas.</p><button id="entrar">Iniciar sesión</button></div>';
+            document.getElementById('entrar').onclick = () => D.abrir();
+            return;
+        }
+        yo = D.correo; db = firebase.firestore();
+        try {
+            const cs = await db.collection('distribuidores').where('vinculadoA', '==', yo).get();
+            clientes = cs.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+            const os = await db.collection('ofertasNivel').where('nivel', 'in', ['mayoreo', 'medioMayoreo']).get();
+            const ahora = Date.now();
+            ofertas = os.docs.map(d => ({ id: d.id, ...d.data() })).filter(o => !o.cancelada && ms(o.fin) > ahora).sort((a, b) => ms(a.inicio) - ms(b.inicio));
+            for (const o of ofertas) for (const c of clientes) {
+                if (c.nivel !== o.nivel) continue;
+                const a = await db.collection('ofertasNivel').doc(o.id).collection('autorizaciones').doc(c.id).get();
+                aut[o.id + '|' + c.id] = a.exists && a.data().autorizado === true;
+            }
+        } catch (e) {
+            console.error(e);
+            app.innerHTML = '<div class="aviso">No se pudo cargar: ' + esc(e.code || e.message) + '. Si dice permission-denied, avisa a VJ.Lab.</div>';
+            return;
+        }
+        pintar();
+    }
+
+    function pintar() {
+        if (!clientes.length) { app.innerHTML = '<div class="card"><h2>Todavía no tienes clientes vinculados</h2><p class="sub">VJ.Lab te asignará tus clientes mayoristas y medio mayoristas.</p></div>'; return; }
+        if (!ofertas.length) { app.innerHTML = '<div class="card"><h2>No hay ofertas por autorizar</h2><p class="sub">Cuando VJ.Lab programe una oferta para mayoristas o medio mayoristas, aparecerá aquí.</p></div>'; return; }
+        app.innerHTML = '<div class="aviso" style="margin-bottom:14px">Si no autorizas una oferta para un cliente, a ese cliente no se le activa.</div>' + ofertas.map(o => {
+            const mios = clientes.filter(c => c.nivel === o.nivel);
+            const n = Object.keys(o.items || {}).length;
+            return '<div class="card"><h2>' + esc(o.titulo) + '</h2><p class="sub">Para ' + ETQ[o.nivel] + 's · ' + n + ' producto(s) · ' + fecha(ms(o.inicio)) + ' → ' + fecha(ms(o.fin)) + '</p>' +
+                (mios.length ? '<button class="sec" data-todos="' + esc(o.id) + '">Autorizar a todos mis ' + ETQ[o.nivel].toLowerCase() + 's</button>' : '<p class="sub">No tienes clientes de este nivel.</p>') +
+                mios.map(c => { const on = aut[o.id + '|' + c.id]; return '<div class="fila"><div><b>' + esc(c.nombre || c.id) + '</b><small>' + (on ? 'Autorizada' : 'Sin autorizar') + '</small></div><button class="' + (on ? '' : 'off') + '" data-o="' + esc(o.id) + '" data-c="' + esc(c.id) + '">' + (on ? 'Autorizada ✓' : 'Autorizar') + '</button></div>'; }).join('') + '</div>';
+        }).join('');
+    }
+
+    async function poner(oid, cid, valor) {
+        await db.collection('ofertasNivel').doc(oid).collection('autorizaciones').doc(cid).set({ autorizado: valor, por: yo, fecha: new Date().toISOString() });
+        aut[oid + '|' + cid] = valor;
+    }
+
+    app.addEventListener('click', async e => {
+        const t = e.target.closest('button'); if (!t) return;
+        try {
+            if (t.dataset.o) { await poner(t.dataset.o, t.dataset.c, !aut[t.dataset.o + '|' + t.dataset.c]); pintar(); aviso('Guardado'); }
+            else if (t.dataset.todos) {
+                const o = ofertas.find(x => x.id === t.dataset.todos);
+                for (const c of clientes.filter(c => c.nivel === o.nivel)) await poner(o.id, c.id, true);
+                pintar(); aviso('Autorizada para todos');
+            }
+        } catch (er) { console.error(er); aviso('No se pudo guardar: ' + (er.code || er.message)); }
+    });
+
+    window.addEventListener('vj-distribuidor', () => { if (!yo) arrancar(); });
+    arrancar();
+})();
+</script>
+</body>
+</html>

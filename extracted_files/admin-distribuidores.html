@@ -29,6 +29,7 @@
                 <h1 class="text-lg font-extrabold">Mayoristas y distribuidores</h1>
             </div>
             <div class="flex items-center gap-4 text-sm font-medium">
+                <a href="admin-ofertas.html" class="text-gray-500 hover:text-primary">Ofertas</a>
                 <a href="admin-precios.html" class="text-gray-500 hover:text-primary">Precios</a>
                 <a href="admin-pedidos.html" class="text-gray-500 hover:text-primary">Pedidos</a>
                 <a href="admin-envios.html" class="text-gray-500 hover:text-primary">Envíos</a>
@@ -50,7 +51,7 @@
 
         <section class="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
             <h2 class="font-bold mb-3">Agregar cuenta con precio especial</h2>
-            <div class="grid md:grid-cols-4 gap-3">
+            <div class="grid md:grid-cols-5 gap-3">
                 <label class="text-xs font-bold text-gray-500">Correo
                     <input type="email" x-model="nuevo.correo" placeholder="vendedor@correo.com" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
                 </label>
@@ -66,6 +67,12 @@
                         <option value="medioMayoreo">Medio mayorista</option>
                         <option value="distribuidores">Distribuidor</option>
                         <option value="cambaceo">Cambaceo</option>
+                    </select>
+                </label>
+                <label class="text-xs font-bold text-gray-500" x-show="nuevo.nivel==='mayoreo' || nuevo.nivel==='medioMayoreo'">Distribuidor asignado
+                    <select x-model="nuevo.vinculadoA" class="mt-1 w-full rounded-lg border-gray-300 text-sm">
+                        <option value="">Ninguno (cliente directo)</option>
+                        <template x-for="x in distribuidoresLista" :key="x.id"><option :value="x.id" x-text="x.nombre || x.id"></option></template>
                     </select>
                 </label>
             </div>
@@ -85,6 +92,10 @@
                             <p class="text-sm text-gray-500 truncate" x-text="d.id + (d.telefono ? ' · ' + d.telefono : '')"></p>
                         </div>
                         <div class="flex items-center gap-3">
+                            <select x-show="d.nivel==='mayoreo' || d.nivel==='medioMayoreo'" :value="d.vinculadoA || ''" @change="asignar(d, $event.target.value)" class="text-xs rounded-lg border-gray-300" title="Distribuidor que autoriza sus ofertas">
+                                <option value="">Sin distribuidor</option>
+                                <template x-for="x in distribuidoresLista" :key="x.id"><option :value="x.id" x-text="'Dist.: ' + (x.nombre || x.id)"></option></template>
+                            </select>
                             <select :value="d.nivel || 'distribuidores'" @change="cambiarNivel(d, $event.target.value)" class="text-xs rounded-lg border-gray-300">
                                 <option value="mayoreo">Mayorista</option>
                                 <option value="medioMayoreo">Medio mayorista</option>
@@ -107,7 +118,8 @@
 document.addEventListener('alpine:init', () => {
     Alpine.data('distribuidoresAdmin', () => ({
         authenticated: false, db: null, cargando: true, guardando: false, error: '', mensaje: '',
-        lista: [], nuevo: { correo: '', nombre: '', telefono: '', nivel: 'mayoreo' },
+        lista: [], nuevo: { correo: '', nombre: '', telefono: '', nivel: 'mayoreo', vinculadoA: '' },
+        get distribuidoresLista() { return this.lista.filter(x => (x.nivel || 'distribuidores') === 'distribuidores'); },
 
         aviso(t) { this.mensaje = t; setTimeout(() => { this.mensaje = ''; }, 3500); },
 
@@ -138,8 +150,8 @@ document.addEventListener('alpine:init', () => {
             if (!nombre) { this.aviso('Escribe el nombre del distribuidor.'); return; }
             this.guardando = true;
             try {
-                await this.db.collection('distribuidores').doc(correo).set({ nombre, telefono: String(this.nuevo.telefono || '').trim(), correo, nivel: this.nuevo.nivel || 'mayoreo', alta: new Date().toISOString() });
-                this.nuevo = { correo: '', nombre: '', telefono: '', nivel: this.nuevo.nivel };
+                await this.db.collection('distribuidores').doc(correo).set({ nombre, telefono: String(this.nuevo.telefono || '').trim(), correo, nivel: this.nuevo.nivel || 'mayoreo', alta: new Date().toISOString(), ...(this.nuevo.vinculadoA && ['mayoreo', 'medioMayoreo'].includes(this.nuevo.nivel) ? { vinculadoA: this.nuevo.vinculadoA } : {}) });
+                this.nuevo = { correo: '', nombre: '', telefono: '', nivel: this.nuevo.nivel, vinculadoA: '' };
                 this.aviso('Cuenta autorizada.');
                 await this.cargar();
             } catch (e) {
@@ -151,13 +163,21 @@ document.addEventListener('alpine:init', () => {
 
         async cambiarNivel(d, nivel) {
             try {
-                await this.db.collection('distribuidores').doc(d.id).update({ nivel });
+                await this.db.collection('distribuidores').doc(d.id).update(['mayoreo', 'medioMayoreo'].includes(nivel) ? { nivel } : { nivel, vinculadoA: firebase.firestore.FieldValue.delete() });
                 this.aviso('Nivel actualizado. La cuenta lo verá la próxima vez que cargue la página.');
                 await this.cargar();
             } catch (e) {
                 console.error(e);
                 this.aviso('No se pudo cambiar el nivel: ' + (e.code || e.message));
             }
+        },
+
+        async asignar(d, correo) {
+            try {
+                await this.db.collection('distribuidores').doc(d.id).update({ vinculadoA: correo ? correo : firebase.firestore.FieldValue.delete() });
+                this.aviso(correo ? 'Distribuidor asignado. Sus ofertas ahora las autoriza él.' : 'Ahora es cliente directo.');
+                await this.cargar();
+            } catch (e) { console.error(e); this.aviso('No se pudo asignar: ' + (e.code || e.message)); }
         },
 
         async quitar(d) {

@@ -37,6 +37,8 @@ echo Inicio:     https://web-viejito-john-20260720-01.web.app/admin-inicio.html
 echo Pedidos:    https://web-viejito-john-20260720-01.web.app/admin-pedidos.html
 echo Distribuid: https://web-viejito-john-20260720-01.web.app/admin-distribuidores.html
 echo Envios:     https://web-viejito-john-20260720-01.web.app/admin-envios.html
+echo Ofertas:    https://web-viejito-john-20260720-01.web.app/admin-ofertas.html
+echo Mis clientes (distribuidores): https://web-viejito-john-20260720-01.web.app/mis-clientes.html
 echo Rastreo:    https://web-viejito-john-20260720-01.web.app/rastreo.html
 echo.
 pause
