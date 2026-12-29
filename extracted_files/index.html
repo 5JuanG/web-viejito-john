@@ -110,8 +110,8 @@ html { scroll-behavior: smooth; }
 .vj-hero-slide { min-width:100%; }
 .vj-hero-full { display:none; }
 @media (min-width:768px) {
-  .vj-hero-full { display:block; width:100%; height:100%; }
-  .vj-hero-full img { display:block; width:100%; height:100%; aspect-ratio:1920/700; object-fit:cover; }
+  .vj-hero-full { display:flex; align-items:center; justify-content:center; width:100%; height:100%; }
+  .vj-hero-full img { display:block; width:100%; height:auto; max-height:85vh; object-fit:contain; }
   .vj-hero-slide .vj-solo-movil { display:none; }
 }
 .vj-dot { width:12px; height:12px; border-radius:50%; border:2px solid #154212; background:transparent; cursor:pointer; transition:all .3s; }
