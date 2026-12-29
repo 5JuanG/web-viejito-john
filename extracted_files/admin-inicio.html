@@ -134,7 +134,7 @@
         banners: () => `<p class="text-sm text-gray-500 mb-3">Los banners rotan arriba de la página. Quita la palomita de "Mostrar" para ocultar uno sin borrarlo.</p>` +
             S.banners.map((b, i) => `<div class="caja mb-4 space-y-3"><div class="flex items-center justify-between"><label class="flex items-center gap-2 font-bold text-sm"><input type="checkbox" data-path="banners.${i}.activo" ${b.activo !== false ? 'checked' : ''} class="rounded"> Mostrar · Banner ${i + 1}</label>${barra('banners', i, S.banners.length)}</div>
               <div class="grid md:grid-cols-2 gap-3">${fld(`banners.${i}.etiqueta`, 'Etiqueta pequeña (opcional)')}${fld(`banners.${i}.titulo`, 'Título')}${fld(`banners.${i}.texto`, 'Texto', { area: 1, cls: 'md:col-span-2' })}${fld(`banners.${i}.boton`, 'Texto del botón')}${fld(`banners.${i}.enlace`, 'Enlace del botón', { list: 1 })}</div>
-              ${imgf(`banners.${i}.imagen`, 'Foto del banner')}<div class="flex gap-4">${colorf(`banners.${i}.fondo`, 'Fondo (inicio)')}${colorf(`banners.${i}.fondo2`, 'Fondo (final)')}</div></div>`).join('') + agregar('banners', 'Agregar banner'),
+              ${imgf(`banners.${i}.imagen`, 'Foto del banner')}<label class="flex items-center gap-2 text-sm"><input type="checkbox" data-path="banners.${i}.completo" ${b.completo ? 'checked' : ''} class="rounded"> Foto a todo lo ancho en computadora (medida recomendada: 1920 × 700 px)</label><div class="flex gap-4">${colorf(`banners.${i}.fondo`, 'Fondo (inicio)')}${colorf(`banners.${i}.fondo2`, 'Fondo (final)')}</div></div>`).join('') + agregar('banners', 'Agregar banner'),
         lineas: () => titulos('lineas') + `<div class="mt-4">` + S.lineas.items.map((it, i) => `<div class="caja mb-3 space-y-3"><div class="flex items-center justify-between"><b class="text-sm">Tarjeta ${i + 1}</b>${barra('lineas.items', i, S.lineas.items.length)}</div>
               <div class="grid md:grid-cols-2 gap-3">${fld(`lineas.items.${i}.titulo`, 'Nombre')}${fld(`lineas.items.${i}.enlace`, 'Enlace', { list: 1 })}</div>${imgf(`lineas.items.${i}.imagen`, 'Foto')}${colorf(`lineas.items.${i}.color`, 'Color de fondo')}</div>`).join('') + agregar('lineas.items', 'Agregar tarjeta') + `</div>`,
         favoritos: () => titulos('favoritos') + `<div class="caja mt-4 space-y-2"><p class="text-sm text-gray-500">Elige los productos favoritos. Se muestran con su precio y botón de carrito, siempre actualizados desde tu catálogo.</p>` +
@@ -194,7 +194,8 @@
     function subir(path, file) {
         const im = new Image(), url = URL.createObjectURL(file);
         im.onload = () => {
-            let lado = 1000, calidad = 0.82, data = '';
+            const ancho = path.startsWith('banners.'), tope = ancho ? 700000 : 380000;
+            let lado = ancho ? 1920 : 1000, calidad = 0.82, data = '';
             do {
                 const esc2 = Math.min(1, lado / Math.max(im.width, im.height));
                 const c = document.createElement('canvas');
@@ -202,9 +203,9 @@
                 const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
                 data = c.toDataURL('image/webp', calidad);
                 lado *= 0.85; calidad = Math.max(0.5, calidad - 0.08);
-            } while (data.length > 380000 && lado > 240);
+            } while (data.length > tope && lado > 240);
             URL.revokeObjectURL(url);
-            if (data.length > 600000) { aviso('La foto es demasiado pesada aun reducida. Prueba con otra.', true); return; }
+            if (data.length > (ancho ? 900000 : 600000)) { aviso('La foto es demasiado pesada aun reducida. Prueba con otra.', true); return; }
             const id = 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
             PEND[id] = data; poner(path, 'img:' + id); marcar(); render();
         };

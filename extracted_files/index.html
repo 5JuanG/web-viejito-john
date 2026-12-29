@@ -108,6 +108,12 @@ html { scroll-behavior: smooth; }
 .vj-hero { position:relative; overflow:hidden; }
 .vj-hero-track { display:flex; transition:transform .7s ease-in-out; }
 .vj-hero-slide { min-width:100%; }
+.vj-hero-full { display:none; }
+@media (min-width:768px) {
+  .vj-hero-full { display:block; width:100%; height:100%; }
+  .vj-hero-full img { display:block; width:100%; height:100%; aspect-ratio:1920/700; object-fit:cover; }
+  .vj-hero-slide .vj-solo-movil { display:none; }
+}
 .vj-dot { width:12px; height:12px; border-radius:50%; border:2px solid #154212; background:transparent; cursor:pointer; transition:all .3s; }
 .vj-dot.on { background:#154212; width:32px; border-radius:6px; }
 .vj-blob { border-radius: 42% 42% 50% 50% / 30% 30% 70% 70%; }
@@ -228,7 +234,8 @@ window.addEventListener("scroll", reveal);
       <div class="vj-hero-track" id="hero-track">
         ${banners.map(b => `
         <div class="vj-hero-slide" style="background:linear-gradient(120deg,${colorOk(b.fondo)},${colorOk(b.fondo2)})">
-          <div class="max-w-container-max mx-auto px-gutter grid md:grid-cols-2 gap-6 items-center min-h-[460px] md:min-h-[540px] py-10">
+          ${b.completo && b.imagen ? `<a class="vj-hero-full" href="${esc(linkOk(b.enlace))}"><img src="${src(b.imagen)}" alt="${esc(b.titulo)}"></a>` : ''}
+          <div class="${b.completo && b.imagen ? 'vj-solo-movil ' : ''}max-w-container-max mx-auto px-gutter grid md:grid-cols-2 gap-6 items-center min-h-[460px] md:min-h-[540px] py-10">
             <div class="order-2 md:order-1">
               ${b.etiqueta ? `<span class="inline-block bg-primary text-white px-4 py-1 rounded-full font-label-sm text-label-sm mb-4">${esc(b.etiqueta)}</span>` : ''}
               <h1 class="font-display-lg text-display-lg text-primary mb-4 leading-tight">${esc(b.titulo)}</h1>
